@@ -1,0 +1,6 @@
+{
+  "name": "초등학교 교사 실근무경력 분석기",
+  "description": "초등교사가 나이스에서 다운로드한 '임용발령(전체).xls' 파일을 파싱하여 민법 제160조 관공서 역산법에 맞춰 실제근무경력을 정밀 분석하고 시각화하는 지능형 웹 애플리케이션입니다.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
