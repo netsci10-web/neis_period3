@@ -33,10 +33,9 @@ const LOCAL_PRIMARY_SCHOOL_DB: MockSchool[] = [
   { SCHUL_NM: "회원초등학교", JU_ORG_NM: "경상남도창원교육지원청", ORG_RDNMA: "경상남도 창원시 마산회원구 회원동남로 41" },
 
   // 진해 지역 학교 (분류 기여용)
-  { SCHUL_NM: "진해초등학교", JU_ORG_NM: "경상남도창원교육지원청", ORG_RDNMA: "경상남도 창원시 진해구여좌북로 54" },
+  { SCHUL_NM: "진해초등학교", JU_ORG_NM: "경상남도창원교육지원청", ORG_RDNMA: "경상남도 창원시 진해구 여좌북로 54" },
   { SCHUL_NM: "웅천초등학교", JU_ORG_NM: "경상남도창원교육지원청", ORG_RDNMA: "경상남도 창원시 진해구 웅천동로 115" },
   { SCHUL_NM: "경화초등학교", JU_ORG_NM: "경상남도창원교육지원청", ORG_RDNMA: "경상남도 창원시 진해구 병원로 54" },
-  { SCHUL_NM: "도계초등학교", JU_ORG_NM: "경상남도창원교육지원청", ORG_RDNMA: "경상남도 창원시 의창구 도계로 90" },
   { SCHUL_NM: "석동초등학교", JU_ORG_NM: "경상남도창원교육지원청", ORG_RDNMA: "경상남도 창원시 진해구 돌리로30번길 15" },
 
   // 전남/충남/서울 외곽 학교들
@@ -46,6 +45,16 @@ const LOCAL_PRIMARY_SCHOOL_DB: MockSchool[] = [
   { SCHUL_NM: "강북초등학교", JU_ORG_NM: "대구광역시강북교육청", ORG_RDNMA: "대구광역시 북구 학남로 15" },
 ];
 
+const filterLocal = (query: string) =>
+  LOCAL_PRIMARY_SCHOOL_DB.filter(s =>
+    s.SCHUL_NM.includes(query) || query.includes(s.SCHUL_NM.replace("초등학교", ""))
+  ).map(s => ({ ...s }));
+
+// 동일 검색어 반복 호출 방지용 메모리 캐시 (6시간)
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const NEIS_TIMEOUT_MS = 5000;
+const searchCache = new Map<string, { at: number; rows: any[] }>();
+
 app.get("/api/school-search", async (req, res) => {
   const schoolNameParam = req.query.schoolName;
   if (!schoolNameParam || typeof schoolNameParam !== "string") {
@@ -53,66 +62,52 @@ app.get("/api/school-search", async (req, res) => {
     return;
   }
 
-  const cleanQueryName = schoolNameParam.trim().replace(/(초등학교|초교|초|학교)$/, "");
+  const cleanQueryName = schoolNameParam.trim().slice(0, 50).replace(/(초등학교|초교|초|학교)$/, "");
   if (!cleanQueryName) {
     res.json({ row: [] });
     return;
   }
 
+  const cached = searchCache.get(cleanQueryName);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    res.json({ row: cached.rows, cached: true });
+    return;
+  }
+
+  const localFiltered = filterLocal(cleanQueryName);
+
   try {
     const neisKey = process.env.NEIS_API_KEY || "";
-    const neisUrl = `https://open.neis.go.kr/hub/schoolInfo?Type=json&pIndex=1&pSize=100&SCHUL_NM=${encodeURIComponent(cleanQueryName)}${neisKey ? `&KEY=${neisKey}` : ""}`;
+    const params = new URLSearchParams({ Type: "json", pIndex: "1", pSize: "100", SCHUL_NM: cleanQueryName });
+    if (neisKey) params.set("KEY", neisKey);
+    // 초등학교 이름으로 검색한 경우 학교종류를 초등학교로 한정 (동명 중·고등학교 혼입 방지)
+    if (/(초등학교|초교|초)$/.test(schoolNameParam.trim())) params.set("SCHUL_KND_SC_NM", "초등학교");
 
-    console.log(`[NEIS FETCH] Query: ${cleanQueryName}, URL: ${neisUrl}`);
-    const fetchResponse = await fetch(neisUrl);
-
+    // API 키가 로그에 남지 않도록 검색어만 기록
+    console.log(`[NEIS FETCH] Query: ${cleanQueryName}`);
+    const fetchResponse = await fetch(`https://open.neis.go.kr/hub/schoolInfo?${params}`, {
+      signal: AbortSignal.timeout(NEIS_TIMEOUT_MS),
+    });
     if (!fetchResponse.ok) {
       throw new Error(`NEIS API responded with status ${fetchResponse.status}`);
     }
 
     const data: any = await fetchResponse.json();
-    console.log(`[NEIS FETCH RESPONSE] Received data keys:`, Object.keys(data));
+    const rows: any[] = data?.schoolInfo?.[1]?.row ?? [];
 
-    let rows: any[] = [];
-    if (data.schoolInfo && data.schoolInfo[1] && data.schoolInfo[1].row) {
-      rows = data.schoolInfo[1].row;
+    // 로컬 백업 병합 (학교명+주소가 같은 항목만 중복으로 간주 — 동명이교는 모두 유지)
+    const combined = [...rows];
+    for (const localItem of localFiltered) {
+      const dup = combined.some(r => r.SCHUL_NM === localItem.SCHUL_NM &&
+        (r.ORG_RDNMA === localItem.ORG_RDNMA || r.JU_ORG_NM === localItem.JU_ORG_NM));
+      if (!dup) combined.push({ ...localItem, LCTN_SC_NM: "" });
     }
 
-    // 로컬 데이터 필터링하여 매칭되는 항목 백업 병합 (전국망 호출 장애 대비 및 동명이교 기여)
-    const localFiltered = LOCAL_PRIMARY_SCHOOL_DB.filter(s => 
-      s.SCHUL_NM.includes(cleanQueryName) || cleanQueryName.includes(s.SCHUL_NM.replace("초등학교", ""))
-    ).map(s => ({
-      SCHUL_NM: s.SCHUL_NM,
-      JU_ORG_NM: s.JU_ORG_NM,
-      ORG_RDNMA: s.ORG_RDNMA,
-    }));
-
-    // 중복 제거 결합 (학교명과 도로명 주소 기준)
-    const combined = [...rows];
-    localFiltered.forEach(localItem => {
-      const isAlreadyIncluded = combined.some(r => r.SCHUL_NM === localItem.SCHUL_NM || r.ORG_RDNMA === localItem.ORG_RDNMA);
-      if (!isAlreadyIncluded) {
-        combined.push({
-          SCHUL_NM: localItem.SCHUL_NM,
-          JU_ORG_NM: localItem.JU_ORG_NM,
-          ORG_RDNMA: localItem.ORG_RDNMA,
-          LCTN_SC_NM: "", // optional
-        });
-      }
-    });
-
+    searchCache.set(cleanQueryName, { at: Date.now(), rows: combined });
     res.json({ row: combined });
   } catch (error: any) {
-    console.error(`[NEIS API ERROR] Fallback to local DB for: ${cleanQueryName}`, error);
-    // API 장애 시 로컬 DB 필터링 결과 제공하여 안정성 극대화
-    const localFiltered = LOCAL_PRIMARY_SCHOOL_DB.filter(s => 
-      s.SCHUL_NM.includes(cleanQueryName) || cleanQueryName.includes(s.SCHUL_NM.replace("초등학교", ""))
-    ).map(s => ({
-      SCHUL_NM: s.SCHUL_NM,
-      JU_ORG_NM: s.JU_ORG_NM,
-      ORG_RDNMA: s.ORG_RDNMA,
-    }));
-
+    console.error(`[NEIS API ERROR] Fallback to local DB for: ${cleanQueryName}`, error?.message || error);
+    // 장애 응답은 캐시하지 않음 (다음 요청에서 재시도)
     res.json({ row: localFiltered, warning: "Offline backup database is used." });
   }
 });

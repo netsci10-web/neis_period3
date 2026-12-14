@@ -8,7 +8,8 @@ import { RawAppointmentRecord } from '../types';
  */
 export function parseNeisExcel(arrayBuffer: ArrayBuffer): RawAppointmentRecord[] {
   const data = new Uint8Array(arrayBuffer);
-  const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+  // cellDates를 쓰지 않고 엑셀 일련번호를 직접 변환 (브라우저 시간대에 따른 하루 밀림 방지)
+  const workbook = XLSX.read(data, { type: 'array' });
   
   const sheetName = workbook.SheetNames[0];
   const sheet = workbook.Sheets[sheetName];
@@ -27,93 +28,90 @@ export function parseNeisExcel(arrayBuffer: ArrayBuffer): RawAppointmentRecord[]
   let detailsCol = -1;
   let positionCol = -1;
   let basisCol = -1;
-  
-  // 첫 30행 안에서 헤더 열들의 위치를 자동 판별
+
+  // 첫 30행 안에서 헤더 행 자동 판별
+  // (기존: 열 번호를 행마다 초기화하지 않아, 제목 행의 '기간' 등이 실제 헤더 판별을 방해하던 오류 수정)
   for (let r = 0; r < Math.min(rawRows.length, 30); r++) {
     const row = rawRows[r];
     if (!row || !Array.isArray(row)) continue;
-    
-    let hasDate = false;
-    let hasType = false;
-    let hasDetails = false;
-    
+
+    let rSeq = -1, rDate = -1, rDateAlt = -1, rType = -1, rDetails = -1, rDetailsAlt = -1, rPos = -1, rBasis = -1;
+
     for (let c = 0; c < row.length; c++) {
-      const val = String(row[c] || "").trim().replace(/\s+/g, "");
-      
-      if (val.includes("기간") || val.includes("기  간") || val.includes("기 간")) {
-        hasDate = true;
-        dateCol = c;
-      } else if (val.includes("발령일자") || val.includes("발령일") || val.includes("임용일")) {
-        if (dateCol === -1) {
-          hasDate = true;
-          dateCol = c;
-        }
-      }
-      
-      if (val.includes("임용구분") || val.includes("발령구분") || val.includes("구분") || val.includes("임용종류") || val.includes("종류") || val.includes("발령종류")) {
-        hasType = true;
-        typeCol = c;
-      }
-      
-      if (val.includes("부서") || val.includes("부  서") || val.includes("부 서")) {
-        hasDetails = true;
-        detailsCol = c;
-      } else if (val.includes("임용사항") || val.includes("발령사항") || val.includes("소속") || val.includes("발령기관") || val.includes("내용") || val.includes("근무지")) {
-        if (detailsCol === -1) {
-          hasDetails = true;
-          detailsCol = c;
-        }
-      }
-      
-      if (val.includes("직급") || val.includes("직위") || val.includes("직급(직위)")) {
-        positionCol = c;
-      }
-      
-      if (val.includes("순번") || val.includes("No") || val.includes("번호")) {
-        seqCol = c;
-      }
-      
-      if (val.includes("발령청") || val.includes("발 령 청") || val.includes("발령근거") || val.includes("임용근거") || val.includes("근거")) {
-        basisCol = c;
-      }
+      const val = String(row[c] ?? "").replace(/\s+/g, "");
+      if (!val || val.length > 20) continue; // 긴 문장(제목·안내문)은 헤더 후보 아님
+
+      if (val.includes("기간")) rDate = c;
+      else if (/발령일|임용일/.test(val)) rDateAlt = c;
+
+      if (/임용구분|발령구분|구분|임용종류|종류|발령종류/.test(val)) rType = c;
+
+      if (val.includes("부서")) rDetails = c;
+      else if (/임용사항|발령사항|소속|발령기관|내용|근무지/.test(val)) rDetailsAlt = c;
+
+      if (/직급|직위/.test(val)) rPos = c;
+      if (/^(순번|No\.?|번호)$/i.test(val)) rSeq = c;
+      if (/발령청|발령근거|임용근거|근거/.test(val)) rBasis = c;
     }
-    
-    if (hasDate && (hasType || hasDetails)) {
+
+    const d = rDate !== -1 ? rDate : rDateAlt;
+    const det = rDetails !== -1 ? rDetails : rDetailsAlt;
+    if (d !== -1 && (rType !== -1 || det !== -1)) {
       headerRowIdx = r;
+      seqCol = rSeq; dateCol = d; typeCol = rType; detailsCol = det; positionCol = rPos; basisCol = rBasis;
       break;
     }
   }
-  
-  // 만약 헤더를 끝내 못찾았다면 일반적인 나이스 서식 배열에 근거하여 순번(0), 발령일자(1), 발령종류(2), 임용사항(3), 근거(4) 순으로 주입 적용함
+
+  // 헤더를 못 찾으면 일반 나이스 서식: 순번(0), 발령일자(1), 발령종류(2), 임용사항(3), 근거(4)
   if (headerRowIdx === -1) {
     seqCol = 0;
     dateCol = 1;
     typeCol = 2;
     detailsCol = 3;
     basisCol = 4;
-    headerRowIdx = 0;
+    headerRowIdx = -1; // 첫 행부터 데이터로 간주 (날짜가 아닌 행은 아래에서 자동 건너뜀)
   }
-  
+
   const records: RawAppointmentRecord[] = [];
   let fallbackSeq = 1;
   
-  const parseDateString = (rawStr: string): string => {
-    if (!rawStr) return "";
-    const cleanedStr = rawStr.trim().replace(/\./g, '-').replace(/\s+/g, '');
-    const match = cleanedStr.match(/(\d{4})[-/]?(\d{1,2})[-/]?(\d{1,2})/);
-    if (match) {
-      return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  const DATE_RE = /(\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/g;
+  const ymd = (y: number, m: number, d: number) =>
+    `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+  /** 셀 → [시작일, 종료일?] (엑셀 일련번호, 'YYYY.MM.DD', 'YYYY-MM-DD ~ YYYY-MM-DD', 'YYYY.MM.DD - YYYY.MM.DD' 등) */
+  const parseDateCell = (cell: unknown): [string, string | undefined] => {
+    if (typeof cell === 'number' && cell > 0) {
+      const dc = XLSX.SSF.parse_date_code(cell);
+      return dc ? [ymd(dc.y, dc.m, dc.d), undefined] : ["", undefined];
     }
-    return cleanedStr;
+    if (cell instanceof Date) {
+      return [ymd(cell.getFullYear(), cell.getMonth() + 1, cell.getDate()), undefined];
+    }
+    const text = String(cell ?? "");
+    const found = [...text.matchAll(DATE_RE)].map(m => ymd(+m[1], +m[2], +m[3]));
+    if (found.length === 0) {
+      const compact = text.match(/(?<!\d)(\d{4})(\d{2})(\d{2})(?!\d)/); // 20200301
+      return compact ? [ymd(+compact[1], +compact[2], +compact[3]), undefined] : ["", undefined];
+    }
+    return [found[0], found[1]];
   };
-  
+
+  const isValidDate = (s: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const [y, m, d] = s.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  };
+
   for (let r = headerRowIdx + 1; r < rawRows.length; r++) {
     const row = rawRows[r];
     if (!row || !Array.isArray(row)) continue;
     
     const rawDateCell = row[dateCol];
-    const rawTypeCell = row[typeCol];
-    const rawDetailsCell = row[detailsCol];
+    const rawTypeCell = typeCol !== -1 ? row[typeCol] : undefined;
+    const rawDetailsCell = detailsCol !== -1 ? row[detailsCol] : undefined;
     const rawPositionCell = positionCol !== -1 ? row[positionCol] : undefined;
     
     // 최소한의 데이터도 없으면 무시
@@ -121,41 +119,12 @@ export function parseNeisExcel(arrayBuffer: ArrayBuffer): RawAppointmentRecord[]
       continue;
     }
     
-    // 날짜 및 기간 포맷팅 변환 (단일 날짜 또는 YYYY.MM.DD ~ YYYY.MM.DD 등 스마트 파싱)
-    let startDateStr = "";
-    let endDateStr: string | undefined = undefined;
-    
-    if (rawDateCell) {
-      if (rawDateCell instanceof Date) {
-        // 단일 날짜 객체 대응
-        const y = rawDateCell.getFullYear();
-        const m = String(rawDateCell.getMonth() + 1).padStart(2, '0');
-        const d = String(rawDateCell.getDate()).padStart(2, '0');
-        startDateStr = `${y}-${m}-${d}`;
-      } else {
-        const cellText = String(rawDateCell).trim();
-        
-        // "~" 또는 대시 등으로 구간이 구분되어 있는 경우 양개 파싱
-        if (cellText.includes('~') || cellText.includes('－') || cellText.includes('—') || cellText.includes('-') && cellText.length > 10) {
-          const parts = cellText.split(/~|－|—/);
-          const part0 = parts[0]?.trim() || "";
-          const part1 = parts[1]?.trim() || "";
-          
-          startDateStr = parseDateString(part0);
-          if (part1 && part1.length >= 4) {
-            endDateStr = parseDateString(part1);
-          }
-        } else {
-          // 단일 날짜
-          startDateStr = parseDateString(cellText);
-        }
-      }
-    }
-    
-    if (!startDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(startDateStr)) {
+    const [startDateStr, parsedEnd] = rawDateCell !== undefined ? parseDateCell(rawDateCell) : ["", undefined];
+    if (!isValidDate(startDateStr)) {
       continue; // 시작 날짜가 부정확하면 계산에 차질이 생기므로 생략
     }
-    
+    const endDateStr = parsedEnd && isValidDate(parsedEnd) && parsedEnd >= startDateStr ? parsedEnd : undefined;
+
     const typeStr = String(rawTypeCell || "일반발령").trim();
     
     // 부서명(details)과 직급/직위(position)를 함께 아름답게 포매팅
@@ -170,11 +139,11 @@ export function parseNeisExcel(arrayBuffer: ArrayBuffer): RawAppointmentRecord[]
     }
     
     const basisStr = basisCol !== -1 && row[basisCol] ? String(row[basisCol]).trim() : "";
-    const seqVal = seqCol !== -1 && row[seqCol] ? Number(row[seqCol]) : fallbackSeq++;
-    
+    const seqNum = seqCol !== -1 ? Number(row[seqCol]) : NaN;
+
     records.push({
       id: `xls_r_${r}_${startDateStr}`,
-      seq: isNaN(seqVal) ? fallbackSeq++ : seqVal,
+      seq: Number.isFinite(seqNum) && seqNum > 0 ? seqNum : fallbackSeq++,
       appointmentDate: startDateStr,
       appointmentType: typeStr,
       appointmentDetails: detailsStr,
@@ -184,5 +153,5 @@ export function parseNeisExcel(arrayBuffer: ArrayBuffer): RawAppointmentRecord[]
   }
   
   // 날짜 역정렬된 경우 발생 가능 고질병 수정을 위해 최종적으로 한 차례 더 오름차순 재확인
-  return records.sort((a, b) => a.appointmentDate.localeCompare(b.appointmentDate));
+  return records.sort((a, b) => a.appointmentDate.localeCompare(b.appointmentDate) || a.seq - b.seq);
 }

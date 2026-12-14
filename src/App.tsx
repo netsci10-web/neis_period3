@@ -33,8 +33,18 @@ import {
   splitSpanningPeriods, 
   synchronizePhases, 
   calculateCombinedService, 
-  classifyDistrictByAddress 
+  calculateExcludedService,
+  countUniqueDays,
+  deriveSyncedSchoolMap,
+  getOfficeName,
 } from './utils/careerCalc';
+import { resolveSchool, mapWithConcurrency } from './utils/schoolMatcher';
+
+/** 오늘 날짜 (로컬) YYYY-MM-DD */
+const todayLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 import { parseNeisExcel } from './utils/excelParser';
 import { SAMPLE_CASES } from './utils/sampleData';
 
@@ -98,8 +108,8 @@ const getAppointmentTypeColorClass = (type: string, isExcluded = false) => {
  * Elementary School Teacher Career Analyzer (초등학교 교사 실근무경력 분석기)
  */
 export default function App() {
-  // 기준일: 기본값 2026-06-14 (사용자 메타데이터 시점과 대응)
-  const [referenceDate, setReferenceDate] = useState('2026-06-14');
+  // 기준일: 기본값 오늘 (기존: 2026-06-14 고정값)
+  const [referenceDate, setReferenceDate] = useState(todayLocal);
   const [records, setRecords] = useState<RawAppointmentRecord[]>([]);
   const [schoolApiMap, setSchoolApiMap] = useState<Record<string, SchoolApiInfo>>({});
   const [error, setError] = useState<string | null>(null);
@@ -128,135 +138,51 @@ export default function App() {
   const [overviewSortOrder, setOverviewSortOrder] = useState<'desc' | 'asc'>('desc');
   const [regionalSortOrder, setRegionalSortOrder] = useState<'asc' | 'desc'>('asc');
 
-  // 1. 발령 데이터에서 고유 학교명 추출
-  const uniqueSchoolNames = useMemo(() => {
-    if (records.length === 0) return [];
-    // extendAndProcessPeriods를 호출하여 보정된 schoolName 기반으로 고유 학교 목록 추출
-    const extendedList = extendAndProcessPeriods(records, referenceDate, { excludeLeave, excludeDispatch });
-    const list = new Set<string>();
-    extendedList.forEach(p => {
-      list.add(p.schoolName);
-    });
-    return Array.from(list);
-  }, [records, referenceDate, excludeLeave, excludeDispatch]);
+  // 1. 종료일 연장·휴직/파견 판정 (한 번만 계산해 학교 목록과 분석 체인이 공유)
+  const extendedList = useMemo(
+    () => (records.length === 0 ? [] : extendAndProcessPeriods(records, referenceDate, { excludeLeave, excludeDispatch })),
+    [records, referenceDate, excludeLeave, excludeDispatch],
+  );
 
-  // 2. 새로운 고유 학교명이 탐색될 시, NEIS API 서버에 동기화 요청
+  // 고유 학교명 (옵션을 바꿔도 목록이 같으면 같은 배열을 유지 → 불필요한 재조회 방지)
+  const schoolNamesKey = useMemo(
+    () => Array.from(new Set(extendedList.map(p => p.schoolName))).join('\u0001'),
+    [extendedList],
+  );
+  const uniqueSchoolNames = useMemo<string[]>(() => (schoolNamesKey ? schoolNamesKey.split('\u0001') : []), [schoolNamesKey]);
+
+  // 2. 아직 조회하지 않은 학교만 NEIS API로 병렬 조회 (동시 4건)
+  //  - 수동 편집·초기화와 경합해도 덮어쓰지 않도록 함수형 업데이트로 '없는 항목만' 병합
+  //  - 의존값이 바뀌면 진행 중 요청은 취소(AbortController)
   useEffect(() => {
-    if (uniqueSchoolNames.length === 0) return;
+    const pending = uniqueSchoolNames.filter(name => !schoolApiMap[name]);
+    if (pending.length === 0) return;
 
-    const fetchUnresolvedSchools = async () => {
-      const updatedMap = { ...schoolApiMap };
-      let updatedAny = false;
-      setIsFetchingSchools(true);
+    const controller = new AbortController();
+    let cancelled = false;
+    setIsFetchingSchools(true);
 
-      for (const name of uniqueSchoolNames) {
-        if (updatedMap[name]) continue; // 이미 분석 정보 축적됨
+    mapWithConcurrency(pending, 4, (name: string) => resolveSchool(name, records, controller.signal))
+      .then(results => {
+        if (cancelled) return;
+        setSchoolApiMap(prev => {
+          const next = { ...prev };
+          pending.forEach((name, i) => {
+            if (!next[name]) next[name] = results[i];
+          });
+          return next;
+        });
+      })
+      .catch(() => { /* 취소됨 */ })
+      .finally(() => {
+        if (!cancelled) setIsFetchingSchools(false);
+      });
 
-        try {
-          console.log(`[CLIENT FETCH] Searching: ${name}`);
-          const res = await fetch(`/api/school-search?schoolName=${encodeURIComponent(name)}`);
-          if (!res.ok) throw new Error("API call failed");
-          
-          const rawData = await res.json();
-          const rows = rawData.row || [];
-
-          if (rows.length > 0) {
-            // "동명이교 매칭 알고리즘" 작동
-            // 임용사항 및 교육청명을 매치하기 위해 적절히 가점 계산
-            let bestMatch = rows[0];
-            let maxScore = -1;
-
-            rows.forEach((apiRow: any) => {
-              let score = 0;
-              const apiSchulNm = apiRow.SCHUL_NM || "";
-              const apiJuOrgNm = apiRow.JU_ORG_NM || "";
-              const apiAddress = apiRow.ORG_RDNMA || apiRow.ORG_ADRES || "";
-
-              // 학교명이 완벽히 일치하면 가산수치 부여
-              if (apiSchulNm === name) {
-                score += 50;
-              }
-
-              // 이 학교명에 매칭되는 발령 기록들을 기준으로 관할교육지원청/주소지 일치수준 평가
-              const matchingRecords = records.filter(vRecord => vRecord.appointmentDetails.includes(name));
-              matchingRecords.forEach(vRecord => {
-                const details = vRecord.appointmentDetails;
-                
-                // 1. 세부 사항에 기재된 키워드가 관할청이나 주소지에 포함되는지 점검 (예: "의령", "창원", "마산", "진해", "사천")
-                const regions = ["의령", "함안", "창원", "마산", "진해", "진주", "김해", "통영", "사천", "밀양", "거제", "양산", "창녕", "고성", "남해", "하동", "산청", "함양", "거창", "합천"];
-                regions.forEach(region => {
-                  if (details.includes(region)) {
-                    if (apiJuOrgNm.includes(region) || apiAddress.includes(region)) {
-                      score += 100; // 큰 점수 부여하여 지역 매칭 강제화!
-                    }
-                  }
-                });
-                
-                // 2. 일반적인 2글자 이상 부분 자모 일치 검출
-                const words = details.split(/[^가-힣a-zA-Z0-9]/).filter(w => w.length >= 2);
-                words.forEach(word => {
-                  if (word !== "초등학교" && word !== "중학교" && word !== "고등학교" && word !== "유치원" && word !== "교육청" && word !== "교육지원청") {
-                    if (apiJuOrgNm.includes(word) || apiAddress.includes(word)) {
-                      score += 20;
-                    }
-                  }
-                });
-              });
-
-              if (score > maxScore) {
-                maxScore = score;
-                bestMatch = apiRow;
-              }
-            });
-
-            const resolvedAddress = bestMatch.ORG_RDNMA || bestMatch.ORG_ADRES || "주소 미상";
-            const resolvedDetail = bestMatch.ORG_RDNDA || "";
-            const combinedAddress = resolvedDetail ? `${resolvedAddress} ${resolvedDetail}` : resolvedAddress;
-            const resolvedOffice = bestMatch.JU_ORG_NM || "관할 교육청 미상";
-            const district = classifyDistrictByAddress(combinedAddress, bestMatch.SCHUL_NM);
-
-            updatedMap[name] = {
-              schoolName: bestMatch.SCHUL_NM || name,
-              jurisdiction: resolvedOffice,
-              roadAddress: combinedAddress,
-              districtClassification: district,
-              matchedFromApi: true,
-              searchMethod: 'API'
-            };
-          } else {
-            // API 결과 부재 시 조회실패로 처리 (구역동기화 대상 등극)
-            updatedMap[name] = {
-              schoolName: name,
-              jurisdiction: "정보 없음",
-              roadAddress: "도로명주소가 등록되지 않았습니다.",
-              districtClassification: '조회실패',
-              matchedFromApi: false,
-              searchMethod: 'API'
-            };
-          }
-          updatedAny = true;
-        } catch (e) {
-          console.error(`실제 학교 조회 과정 중 백엔드 타임아웃 또는 미접속 수동 조율: ${name}`, e);
-          // 오프라인/통신두절 시 조회실패 처리
-          updatedMap[name] = {
-            schoolName: name,
-            jurisdiction: "네트워크 분석 실패",
-            roadAddress: "주소지 탐지에 실패했습니다.",
-            districtClassification: '조회실패',
-            matchedFromApi: false,
-            searchMethod: 'API'
-          };
-          updatedAny = true;
-        }
-      }
-
-      if (updatedAny) {
-        setSchoolApiMap(updatedMap);
-      }
+    return () => {
+      cancelled = true;
+      controller.abort();
       setIsFetchingSchools(false);
     };
-
-    fetchUnresolvedSchools();
   }, [uniqueSchoolNames, schoolApiMap, records]);
 
   // 3. 5대 핵심 알고리즘 체인 구동 연산 (useMemo 활용하여 최고속 실시간 반응 설계)
@@ -268,12 +194,10 @@ export default function App() {
         masanCombined: { years: 0, months: 0, days: 0 },
         changwonCombined: { years: 0, months: 0, days: 0 },
         jinhaeCombined: { years: 0, months: 0, days: 0 },
-        excludedCombined: { years: 0, months: 0, days: 0 }
+        excludedCombined: { years: 0, months: 0, days: 0 },
+        syncedSchoolMap: schoolApiMap,
       };
     }
-
-    // [알고리즘 2] 명시적 종료일 없는 발령의 스마트 기간 연장 & 정렬
-    const extendedList = extendAndProcessPeriods(records, referenceDate, { excludeLeave, excludeDispatch });
 
     // [알고리즘 4] 2010.09.01 이전/이후 고시 행정구역 2분할 쪼개기
     const splitSpansList = splitSpanningPeriods(extendedList);
@@ -288,9 +212,8 @@ export default function App() {
     const changwonCombined = calculateCombinedService(finalPeriods.filter(p => !p.isExcluded && (p.district === '창원' || p.district === '창원(창원)')));
     const jinhaeCombined = calculateCombinedService(finalPeriods.filter(p => !p.isExcluded && (p.district === '진해' || p.district === '창원(진해)')));
     
-    // 제외경력(휴직 등) 합계 연산
-    const excludedPeriods = finalPeriods.filter(p => p.isExcluded).map(p => ({ ...p, isExcluded: false })); // 계산을 위해 임시 false화
-    const excludedCombined = calculateCombinedService(excludedPeriods);
+    // 제외경력(휴직 등) 합계: 실제 산입 기간과 겹치지 않는 날만
+    const excludedCombined = calculateExcludedService(finalPeriods);
 
     return {
       processedPeriods: finalPeriods,
@@ -298,9 +221,11 @@ export default function App() {
       masanCombined,
       changwonCombined,
       jinhaeCombined,
-      excludedCombined
+      excludedCombined,
+      // 동기화 결과를 반영한 표시용 학교 정보 (state는 변경하지 않음)
+      syncedSchoolMap: deriveSyncedSchoolMap(finalPeriods, schoolApiMap),
     };
-  }, [records, referenceDate, schoolApiMap, excludeLeave, excludeDispatch]);
+  }, [records.length, extendedList, schoolApiMap]);
 
   // 정렬 기준을 적용한 임용 리스트 가공
   const sortedDisplayPeriods = useMemo(() => {
@@ -336,27 +261,7 @@ export default function App() {
     sorted.forEach(p => {
       if (p.isExcluded) return;
       
-      let officeName = "기타교육청";
-      const isPost2010 = p.startDate >= "2010-09-01";
-      const dist = p.district;
-      
-      if (dist === '마산' || dist === '창원(마산)') {
-        officeName = !isPost2010 ? "경상남도마산교육청" : "경상남도창원교육지원청(마산)";
-      } else if (dist === '창원' || dist === '창원(창원)') {
-        officeName = !isPost2010 ? "경상남도창원교육청" : "경상남도창원교육지원청(창원)";
-      } else if (dist === '진해' || dist === '창원(진해)') {
-        officeName = !isPost2010 ? "경상남도진해교육청" : "경상남도창원교육지원청(진해)";
-      } else {
-        let rawJu = p.jurisdiction || "";
-        if (rawJu) {
-          if (!rawJu.startsWith("경상남도") && (rawJu.includes("의령") || rawJu.includes("사천") || rawJu.includes("함안") || rawJu.includes("진주"))) {
-            rawJu = "경상남도" + rawJu;
-          }
-          officeName = rawJu;
-        } else {
-          officeName = `경상남도${dist}교육${isPost2010 ? '지원' : ''}청`;
-        }
-      }
+      const officeName = getOfficeName(p);
       
       const lastGroup = groups[groups.length - 1];
       
@@ -427,30 +332,7 @@ export default function App() {
     if (analyticChain.processedPeriods.length === 0) return [];
     
     // 임시로 각 period 마다 교육청 이름(officeName) 계산
-    const periodsWithOffice = analyticChain.processedPeriods.map(p => {
-      let officeName = "기타교육청";
-      const isPost2010 = p.startDate >= "2010-09-01";
-      const dist = p.district;
-      
-      if (dist === '마산' || dist === '창원(마산)') {
-        officeName = !isPost2010 ? "경상남도마산교육청" : "경상남도창원교육지원청(마산)";
-      } else if (dist === '창원' || dist === '창원(창원)') {
-        officeName = !isPost2010 ? "경상남도창원교육청" : "경상남도창원교육지원청(창원)";
-      } else if (dist === '진해' || dist === '창원(진해)') {
-        officeName = !isPost2010 ? "경상남도진해교육청" : "경상남도창원교육지원청(진해)";
-      } else {
-        let rawJu = p.jurisdiction || "";
-        if (rawJu) {
-          if (!rawJu.startsWith("경상남도") && (rawJu.includes("의령") || rawJu.includes("사천") || rawJu.includes("함안") || rawJu.includes("진주") || rawJu.includes("김해") || rawJu.includes("창녕"))) {
-            rawJu = "경상남도" + rawJu;
-          }
-          officeName = rawJu;
-        } else {
-          officeName = `경상남도${dist}교육${isPost2010 ? '지원' : ''}청`;
-        }
-      }
-      return { ...p, officeName };
-    });
+    const periodsWithOffice = analyticChain.processedPeriods.map(p => ({ ...p, officeName: getOfficeName(p) }));
 
     const firstDates: Record<string, string> = {};
     periodsWithOffice.forEach(p => {
@@ -554,6 +436,7 @@ export default function App() {
               setError("인사기록 카드 데이터 구조를 감지하지 못했습니다. 올바른 임용발령 전체 엑셀 파일인지 확인해 주세요.");
               setIsFetchingSchools(false);
             } else {
+              setSchoolApiMap({}); // 이전 파일 기준 동명이교 매칭 결과 초기화
               setRecords(parsed);
               setIsAnalyzed(true);
               setCaseDescription(null);
@@ -568,6 +451,7 @@ export default function App() {
         reader.readAsArrayBuffer(stagedFile);
       } else if (stagedSampleIndex !== null) {
         const demo = SAMPLE_CASES[stagedSampleIndex];
+        setSchoolApiMap({});
         setRecords(demo.records);
         setReferenceDate(demo.referenceDate);
         setCaseDescription(demo.description);
@@ -1277,13 +1161,7 @@ export default function App() {
 
                                   // 실제 일수 구산
                                   const activeSchoolPeriods = filteredSchoolPeriods.filter(p => !p.isExcluded);
-                                  const exactDays = activeSchoolPeriods.reduce((total, p) => {
-                                    const start = new Date(p.startDate);
-                                    const end = new Date(p.endDate);
-                                    const diff = Math.abs(end.getTime() - start.getTime());
-                                    const days = Math.ceil(diff / (1000 * 60 * 60 * 24)) + 1;
-                                    return total + days;
-                                  }, 0);
+                                  const exactDays = countUniqueDays(activeSchoolPeriods); // 겹치는 날 중복 제외
 
                                   return (
                                     <div 
@@ -1534,7 +1412,7 @@ export default function App() {
                       {uniqueSchoolNames
                         .filter(name => !name.includes("교육청") && !name.includes("교육지원청") && !name.endsWith("청") && name !== "기타기관")
                         .map((name, idx) => {
-                        const info = schoolApiMap[name];
+                        const info = analyticChain.syncedSchoolMap[name];
                         const orderNumber = idx + 1;
                         return (
                           <div key={name} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between gap-4">
