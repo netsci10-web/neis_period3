@@ -594,7 +594,7 @@ export default function App() {
               <Activity className="w-4 h-4 text-indigo-600 animate-pulse" />
               <h2 className="text-sm font-bold text-slate-900 font-display">나이스(NEIS) 임용발령 가져오기</h2>
             </div>
-            <p className="text-[10px] text-slate-400 font-medium font-sans">로그인된 나이스 화면에서 임용발령 기록을 파일 없이 바로 가져옵니다. 로그인이 안 되어 있으면 로그인 후 이어서 가져옵니다.</p>
+            <p className="text-[13px] text-slate-400 font-medium font-sans">로그인된 나이스 화면에서 임용발령 기록을 파일 없이 바로 가져옵니다. 로그인이 안 되어 있으면 로그인 후 이어서 가져옵니다.</p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5" id="hub_controls_grid">
@@ -623,15 +623,15 @@ export default function App() {
                       {neis.stage === 'login' ? <LogIn className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5 animate-spin" />}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-[10px] font-bold text-slate-800 leading-tight">
+                      <p className="text-[13px] font-bold text-slate-800 leading-tight">
                         {neis.stage === 'login' ? '나이스 로그인을 기다리는 중' : neis.stage === 'navigate' ? '임용발령 조회 화면을 기다리는 중' : '나이스에서 가져오는 중'}
                       </p>
-                      <p className="text-[9px] text-slate-500 mt-0.5 leading-snug">{neis.message}</p>
+                      <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">{neis.message}</p>
                     </div>
                     <button
                       type="button"
                       onClick={neis.cancel}
-                      className="text-[9px] font-bold text-slate-500 hover:text-slate-800 border border-slate-200 bg-white rounded-md px-1.5 py-0.5 shrink-0"
+                      className="text-[13px] font-bold text-slate-500 hover:text-slate-800 border border-slate-200 bg-white rounded-md px-1.5 py-0.5 shrink-0"
                     >
                       취소
                     </button>
@@ -646,8 +646,8 @@ export default function App() {
                   >
                     <DownloadCloud className="w-4 h-4 shrink-0" />
                     <span className="flex flex-col">
-                      <span className="text-[11px] font-bold leading-tight">나이스에서 가져오기</span>
-                      <span className="text-[8.5px] text-indigo-100 leading-tight mt-0.5">
+                      <span className="text-[14px] font-bold leading-tight">나이스에서 가져오기</span>
+                      <span className="text-[12px] text-indigo-100 leading-tight mt-0.5">
                         {neis.installed === false
                           ? '확장 프로그램이 감지되지 않았습니다 · 눌러서 다시 확인'
                           : '로그인되어 있으면 바로, 아니면 로그인 후 자동으로 가져옵니다'}
@@ -659,7 +659,7 @@ export default function App() {
                 {neis.installed === false && !neis.busy && (
                   <div className="flex items-start gap-1.5 p-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900" id="neis_extension_missing">
                     <Puzzle className="w-3 h-3 shrink-0 mt-0.5" />
-                    <p className="text-[9px] leading-snug">
+                    <p className="text-[13px] leading-snug">
                       크롬 확장 프로그램 「나이스 임용발령 가져오기」를 설치하면 파일 없이 바로 가져올 수 있습니다.{' '}
                       <a href={EXTENSION_GUIDE_URL} target="_blank" rel="noreferrer" className="font-bold underline">설치 방법</a>
                     </p>
@@ -667,28 +667,28 @@ export default function App() {
                 )}
 
                 {!neis.busy && neis.message && (neis.stage === 'error' || neis.stage === 'done' || neis.stage === 'idle') && (
-                  <p className={`text-[9px] leading-snug px-1 ${neis.stage === 'error' ? 'text-red-600 font-semibold' : 'text-emerald-700'}`} id="neis_import_message">
+                  <p className={`text-[13px] leading-snug px-1 ${neis.stage === 'error' ? 'text-red-600 font-semibold' : 'text-emerald-700'}`} id="neis_import_message">
                     {neis.message}
                   </p>
                 )}
 
                 {stagedFileName && (
                   <div className="flex items-center gap-1 px-1">
-                    <div className="p-0.5 px-1.5 bg-emerald-50 border border-emerald-150 text-emerald-600 rounded text-[9px] font-bold flex items-center gap-0.5 shrink-0">
-                      <Check className="w-2.5 h-2.5" />
+                    <div className="p-0.5 px-1.5 bg-emerald-50 border border-emerald-150 text-emerald-600 rounded text-[13px] font-bold flex items-center gap-0.5 shrink-0">
+                      <Check className="w-3 h-3" />
                       <span>준비됨</span>
                     </div>
-                    <span className="text-[9.5px] font-bold text-slate-800 break-all font-mono">{stagedFileName}</span>
+                    <span className="text-[13px] font-bold text-slate-800 break-all font-mono">{stagedFileName}</span>
                   </div>
                 )}
 
                 <button
                   type="button"
                   onClick={() => document.getElementById('hub_file_input')?.click()}
-                  className="flex items-center gap-1 px-1 text-[9px] text-slate-400 hover:text-indigo-600 transition self-start"
+                  className="flex items-center gap-1 px-1 text-[13px] text-slate-400 hover:text-indigo-600 transition self-start"
                   id="hub_file_fallback_btn"
                 >
-                  <FileUp className="w-2.5 h-2.5" />
+                  <FileUp className="w-3 h-3" />
                   확장 프로그램 없이: 내려받은 임용발령(전체).xls 파일로 불러오기 (끌어다 놓기 가능)
                 </button>
               </div>
@@ -697,7 +697,7 @@ export default function App() {
             {/* 우측: 경력 산정 예외 설정 (시뮬레이터 샘플 제거 및 이식) */}
             <div className="lg:col-span-5 flex flex-col justify-stretch" id="hub_simulator_column">
               <div className="bg-slate-50/50 border border-slate-200/60 rounded-xl p-1.5 flex-1 flex flex-col justify-center gap-1">
-                <div className="flex items-center gap-1 text-[9px] text-indigo-700 font-bold">
+                <div className="flex items-center gap-1 text-[13px] text-indigo-700 font-bold">
                   <SlidersHorizontal className="w-3 h-3 shrink-0" />
                   <span>실근무 경력 산정 및 리스트 정렬 규칙 구성</span>
                 </div>
@@ -716,10 +716,10 @@ export default function App() {
                       className="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 w-3 h-3 shrink-0 cursor-pointer"
                     />
                     <div className="flex flex-col">
-                      <span className="text-[9px] font-bold leading-tight border-none">
+                      <span className="text-[13px] font-bold leading-tight border-none">
                         {excludeLeave ? "휴직 일괄 제외 가동" : "법정 비율 차등 적용"}
                       </span>
-                      <span className="text-[8px] text-slate-500 mt-0.5 leading-tight">
+                      <span className="text-[12px] text-slate-500 mt-0.5 leading-tight">
                         {excludeLeave 
                           ? "모든 휴직을 100% 공제합니다." 
                           : "육아 100%, 질병 등은 차등 공제합니다."}
@@ -740,10 +740,10 @@ export default function App() {
                       className="mt-0.5 rounded text-amber-600 focus:ring-amber-500 border-slate-300 w-3 h-3 shrink-0 cursor-pointer"
                     />
                     <div className="flex flex-col">
-                      <span className="text-[9px] font-bold leading-tight">
+                      <span className="text-[13px] font-bold leading-tight">
                         {excludeDispatch ? "파견 제외 활성화" : "파견 기간 포함인정"}
                       </span>
-                      <span className="text-[8px] text-slate-500 mt-0.5 leading-tight">
+                      <span className="text-[12px] text-slate-500 mt-0.5 leading-tight">
                         타기관 파견 복무기간을 산정 합계에서 자동 제외합니다.
                       </span>
                     </div>
@@ -765,14 +765,14 @@ export default function App() {
                 {isFetchingSchools ? (
                   <>
                     <Clock className="w-4 h-4 animate-spin text-indigo-200 mb-0.5 shrink-0" />
-                    <span className="text-[11px] font-bold">나이스 DB 정합 분석 중...</span>
-                    <span className="text-[8px] text-indigo-200 font-medium leading-none">데이터 무결성을 확인하는 중입니다</span>
+                    <span className="text-[14px] font-bold">나이스 DB 정합 분석 중...</span>
+                    <span className="text-[12px] text-indigo-200 font-medium leading-none">데이터 무결성을 확인하는 중입니다</span>
                   </>
                 ) : (
                   <>
                     <Play className="w-4 h-4 fill-current shrink-0 text-white mb-0.5" />
-                    <span className="text-[11px] font-bold">나이스 경력 분석 실행</span>
-                    <span className="text-[8px] text-indigo-200 font-medium font-mono leading-none">RUN ANALYSIS</span>
+                    <span className="text-[14px] font-bold">나이스 경력 분석 실행</span>
+                    <span className="text-[12px] text-indigo-200 font-medium font-mono leading-none">RUN ANALYSIS</span>
                   </>
                 )}
               </button>
@@ -806,13 +806,13 @@ export default function App() {
             </div>
             
             <div className="flex flex-wrap gap-2.5 justify-center opacity-65">
-              <span className="text-[10px] bg-slate-50 text-slate-500 border border-slate-200/50 px-3 py-1.5 rounded-full font-bold font-mono">
+              <span className="text-[13px] bg-slate-50 text-slate-500 border border-slate-200/50 px-3 py-1.5 rounded-full font-bold font-mono">
                 ✔ 1호봉단위 일수 가산역산
               </span>
-              <span className="text-[10px] bg-slate-50 text-slate-500 border border-slate-200/50 px-3 py-1.5 rounded-full font-bold font-mono">
+              <span className="text-[13px] bg-slate-50 text-slate-500 border border-slate-200/50 px-3 py-1.5 rounded-full font-bold font-mono">
                 ✔ 1980~2026 행정기관 지구 쪼개기
               </span>
-              <span className="text-[10px] bg-slate-50 text-slate-500 border border-slate-200/50 px-3 py-1.5 rounded-full font-bold font-mono">
+              <span className="text-[13px] bg-slate-50 text-slate-500 border border-slate-200/50 px-3 py-1.5 rounded-full font-bold font-mono">
                 ✔ 보직·담임경력 자동제외 필터
               </span>
             </div>
@@ -884,9 +884,9 @@ export default function App() {
                 <div>
                   <div className="flex justify-between items-center mb-1">
                     <h3 className="text-base font-bold font-display text-slate-900">교육청별 경력 요약</h3>
-                    <span className="text-[10px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full font-mono font-bold">교육청별 산출</span>
+                    <span className="text-[13px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full font-mono font-bold">교육청별 산출</span>
                   </div>
-                  <p className="text-[11px] text-slate-500 mb-4 leading-relaxed">구역 연대책임 동기화 및 2010.09.01 발령 분할을 적용하여 개별 교육청(교육지원청)에 속한 종합 근무년수입니다.</p>
+                  <p className="text-[14px] text-slate-500 mb-4 leading-relaxed">구역 연대책임 동기화 및 2010.09.01 발령 분할을 적용하여 개별 교육청(교육지원청)에 속한 종합 근무년수입니다.</p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="district_sub_grid">
@@ -917,35 +917,35 @@ export default function App() {
                     return (
                       <div key={cd.officeName} className={`p-3.5 rounded-2xl flex flex-col justify-between transition-transform duration-200 hover:scale-[1.01] hover:shadow-sm ${cardClass}`}>
                         <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <div className="flex items-center gap-1.5 font-bold text-[11px] text-slate-850 font-display truncate max-w-[140px]" title={cd.officeName}>
-                              <div className={`w-1.5 h-1.5 rounded-full ${dotClass} shrink-0`}></div>
+                          <div className="flex items-start justify-between gap-1.5 mb-1.5">
+                            <div className="flex items-start gap-1.5 font-bold text-[14px] text-slate-850 font-display min-w-0 break-keep leading-snug" title={cd.officeName}>
+                              <div className={`w-1.5 h-1.5 rounded-full ${dotClass} shrink-0 mt-2`}></div>
                               <span>{title}</span>
                             </div>
-                            <span className="text-[9px] bg-slate-950/5 text-slate-800 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
-                              {index + 1}차 교육청
+                            <span className="text-[12px] bg-slate-950/5 text-slate-700 px-1.5 py-0.5 rounded font-bold shrink-0 whitespace-nowrap">
+                              {index + 1}차
                             </span>
                           </div>
                           <div className="font-display font-bold text-slate-950 text-lg leading-none flex items-baseline gap-0.5 my-1.5">
                             {cd.combined.years > 0 && (
                               <>
                                 <span className="text-xl font-bold">{cd.combined.years}</span>
-                                <span className="text-[10px] text-slate-600 mr-1">년</span>
+                                <span className="text-[13px] text-slate-600 mr-1">년</span>
                               </>
                             )}
                             {cd.combined.months > 0 && (
                               <>
                                 <span className="text-xl font-bold">{cd.combined.months}</span>
-                                <span className="text-[10px] text-slate-600 mr-1">월</span>
+                                <span className="text-[13px] text-slate-600 mr-1">월</span>
                               </>
                             )}
                             <span className="text-xl font-bold">{cd.combined.days}</span>
-                            <span className="text-[10px] text-slate-600">일</span>
+                            <span className="text-[13px] text-slate-600">일</span>
                           </div>
                         </div>
                         <div className="flex flex-col gap-0.5 mt-1.5 border-t border-slate-200/50 pt-1.5">
-                          <span className="text-[9px] text-slate-500 font-mono">최초일: {cd.minDate}</span>
-                          <span className="text-[9px] text-slate-500 truncate" title={cd.schools.join(', ')}>{desc}</span>
+                          <span className="text-[13px] text-slate-500 font-mono">최초일: {cd.minDate}</span>
+                          <span className="text-[13px] text-slate-500 truncate" title={cd.schools.join(', ')}>{desc}</span>
                         </div>
                       </div>
                     );
@@ -953,7 +953,7 @@ export default function App() {
                 </div>
 
                 <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                  <span className="flex items-center gap-1 text-slate-500 text-[11px]">
+                  <span className="flex items-center gap-1 text-slate-500 text-[14px]">
                     <Info className="w-3.5 h-3.5 text-slate-400" />
                     제외(휴직·전보·보직·담임·복귀 등) 경력 합계: 
                     <strong className="text-slate-700 font-mono">
@@ -963,7 +963,7 @@ export default function App() {
                       {analyticChain.excludedCombined.years === 0 && analyticChain.excludedCombined.months === 0 && analyticChain.excludedCombined.days === 0 && '0일'}
                     </strong>
                   </span>
-                  <span className="text-[10px]">(실근무에서 감급 공제)</span>
+                  <span className="text-[13px]">(실근무에서 감급 공제)</span>
                 </div>
               </div>
             </div>
@@ -1071,19 +1071,19 @@ export default function App() {
                                 <tr key={p.id} className="hover:bg-slate-50/50 transition">
                                   <td className="px-3 py-1.5 text-center font-mono font-medium text-slate-400">{overviewSortOrder === 'desc' ? sortedDisplayPeriods.length - idx : idx + 1}</td>
                                   <td className="px-3 py-1.5 text-center whitespace-nowrap">
-                                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${getDistrictColorClass(p.district)}`}>
+                                    <span className={`px-2 py-0.5 rounded text-[13px] font-semibold ${getDistrictColorClass(p.district)}`}>
                                       {p.district}
                                     </span>
                                   </td>
                                   <td className="px-3 py-1.5 font-semibold text-slate-900 whitespace-nowrap">
-                                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${getAppointmentTypeColorClass(p.appointmentType, p.isExcluded)}`}>
+                                    <span className={`px-2 py-0.5 rounded text-[13px] font-semibold ${getAppointmentTypeColorClass(p.appointmentType, p.isExcluded)}`}>
                                       {p.appointmentType}
                                     </span>
                                   </td>
                                   <td className="px-3 py-1.5 max-w-sm">
                                     <span className="font-medium text-slate-800 text-xs block truncate" title={p.appointmentDetails}>{p.appointmentDetails}</span>
                                     {p.splitReason && (
-                                      <span className="text-[9px] bg-purple-50 text-purple-600 px-1.5 py-0.5 rounded font-medium mt-0.5 inline-block">
+                                      <span className="text-[13px] bg-purple-50 text-purple-600 px-1.5 py-0.5 rounded font-medium mt-0.5 inline-block">
                                         {p.splitReason}
                                       </span>
                                     )}
@@ -1097,12 +1097,12 @@ export default function App() {
                                   <td className="px-3 py-1.5 font-mono font-medium text-slate-700 whitespace-nowrap text-xs">
                                     {p.startDate} ~ {p.endDate}
                                     {p.isExtended && (
-                                      <span className="text-[9px] text-indigo-600 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded ml-1">종료 자동연장</span>
+                                      <span className="text-[13px] text-indigo-600 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded ml-1">종료 자동연장</span>
                                     )}
                                   </td>
                                   <td className="px-3 py-1.5 font-semibold text-slate-950 whitespace-nowrap font-mono text-xs text-indigo-600">
                                     {p.isExcluded ? (
-                                      <span className="text-slate-400 line-through text-[11px]">
+                                      <span className="text-slate-400 line-through text-[14px]">
                                         제외 ({p.years > 0 ? `${p.years}년 ` : ''}{p.months > 0 ? `${p.months}월 ` : ''}{p.days}일)
                                       </span>
                                     ) : (
@@ -1192,7 +1192,7 @@ export default function App() {
                                       <h5 className="font-bold text-slate-900 text-base md:text-lg font-display">
                                         {g.officeName.replace("경상남도", "").trim()}
                                       </h5>
-                                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                      <span className={`px-2.5 py-0.5 rounded-full text-[13px] font-bold ${
                                         g.district.includes('창원') ? 'bg-indigo-100 text-indigo-800 border border-indigo-200/50' :
                                         g.district.includes('마산') ? 'bg-emerald-100 text-emerald-800 border border-emerald-200/50' :
                                         g.district.includes('진해') ? 'bg-amber-100 text-amber-800 border border-amber-200/50' :
@@ -1208,7 +1208,7 @@ export default function App() {
                                 </div>
 
                                 <div className="bg-white/95 shadow-sm border border-slate-200/50 px-4 py-2.5 rounded-2xl flex flex-col items-end shrink-0 min-w-[140px]">
-                                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">관할 획득 실근무경력</span>
+                                  <span className="text-[13px] text-slate-400 font-bold uppercase tracking-wider block">관할 획득 실근무경력</span>
                                   <span className="font-display font-black text-slate-950 text-indigo-600 font-mono text-sm md:text-base mt-0.5">
                                     {g.years > 0 && `${g.years}년 `}
                                     {g.months > 0 && `${g.months}월 `}
@@ -1254,7 +1254,7 @@ export default function App() {
                                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
                                         <div className="flex items-center gap-2.5">
                                           {/* 순서 숫자 아이콘 */}
-                                          <span className="flex items-center justify-center w-6 h-6 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-600 font-extrabold text-[11px] font-mono shrink-0 shadow-inner">
+                                          <span className="flex items-center justify-center w-6 h-6 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-600 font-extrabold text-[14px] font-mono shrink-0 shadow-inner">
                                             {schoolIdx + 1}
                                           </span>
                                           <div>
@@ -1269,7 +1269,7 @@ export default function App() {
                                         </div>
 
                                         <div className="flex flex-col sm:items-end gap-0.5 shrink-0">
-                                          <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block">
+                                          <span className="text-[13px] text-slate-400 font-semibold uppercase tracking-wider block">
                                             실근무 계산 (나이스 역산법)
                                           </span>
                                           <span className="bg-indigo-50 border border-indigo-100/50 text-indigo-700 px-3 py-1 rounded-xl font-bold font-mono text-xs md:text-sm mt-0.5 flex items-center gap-1">
@@ -1316,7 +1316,7 @@ export default function App() {
                                                 )}
 
                                                 <div className="flex flex-wrap items-center gap-2">
-                                                  <span className={`px-2 py-0.5 rounded text-[9px] font-bold whitespace-nowrap min-w-[70px] text-center ${getAppointmentTypeColorClass(p.appointmentType, p.isExcluded)}`}>
+                                                  <span className={`px-2 py-0.5 rounded text-[13px] font-bold whitespace-nowrap min-w-[70px] text-center ${getAppointmentTypeColorClass(p.appointmentType, p.isExcluded)}`}>
                                                     {p.appointmentType}
                                                   </span>
 
@@ -1329,7 +1329,7 @@ export default function App() {
                                                   </span>
 
                                                   {p.splitReason && (
-                                                    <span className="text-[9px] bg-purple-50 text-purple-600 px-1.5 py-0.5 rounded border border-purple-100/60 font-medium">
+                                                    <span className="text-[13px] bg-purple-50 text-purple-600 px-1.5 py-0.5 rounded border border-purple-100/60 font-medium">
                                                       {p.splitReason}
                                                     </span>
                                                   )}
@@ -1342,7 +1342,7 @@ export default function App() {
                                                   {p.startDate.replace(/-/g, '.')} ~ {p.endDate.replace(/-/g, '.')}
                                                 </span>
 
-                                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border whitespace-nowrap ${
+                                                <span className={`text-[13px] font-bold px-2 py-0.5 rounded-lg border whitespace-nowrap ${
                                                   p.isExcluded 
                                                     ? 'bg-slate-50 text-slate-400 border-slate-200 line-through' 
                                                     : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -1385,7 +1385,7 @@ export default function App() {
                       {sortedDisplayPeriods.map((p, idx) => (
                         <div key={p.id} className="relative group" id={`timeline_node_${idx}`}>
                           {/* 타임라인 노드 불릿 */}
-                          <div className={`absolute left-0 top-1 -translate-x-[calc(1.5rem+1px)] md:-translate-x-[calc(2rem+1px)] w-5 h-5 rounded-full flex items-center justify-center font-mono text-[10px] font-bold text-white shadow group-hover:scale-110 transition-transform ${
+                          <div className={`absolute left-0 top-1 -translate-x-[calc(1.5rem+1px)] md:-translate-x-[calc(2rem+1px)] w-5 h-5 rounded-full flex items-center justify-center font-mono text-[13px] font-bold text-white shadow group-hover:scale-110 transition-transform ${
                             p.isExcluded ? 'bg-amber-500' : 'bg-indigo-600'
                           }`}>
                             {overviewSortOrder === 'desc' ? sortedDisplayPeriods.length - idx : idx + 1}
@@ -1401,7 +1401,7 @@ export default function App() {
                                   {p.schoolName}
                                   <span className="text-xs text-slate-500 font-normal">근무 발령</span>
                                 </h4>
-                                <span className="text-[10px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded font-mono font-medium">PHASE #{p.phaseId}</span>
+                                <span className="text-[13px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded font-mono font-medium">PHASE #{p.phaseId}</span>
                               </div>
 
                               <div className="text-xs text-slate-500 flex flex-wrap items-center gap-y-1 gap-x-3 font-mono mt-1">
@@ -1422,14 +1422,14 @@ export default function App() {
                                   <Info className="w-3.5 h-3.5 text-indigo-500" />
                                   <span>민법 160조 역산 상세 산출식:</span>
                                 </div>
-                                <p className="font-mono whitespace-pre-line text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-100">{p.mathBacklog}</p>
+                                <p className="font-mono whitespace-pre-line text-[14px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-100">{p.mathBacklog}</p>
                               </div>
                             </div>
 
                             {/* 우측 역산 결과 총합 */}
                             <div className="shrink-0 text-right flex flex-col justify-between items-end gap-2 md:self-stretch">
                               <div className="text-right">
-                                <span className="text-[10px] text-slate-400 block uppercase font-mono font-medium">인수기간</span>
+                                <span className="text-[13px] text-slate-400 block uppercase font-mono font-medium">인수기간</span>
                                 <div className="text-md font-display font-bold text-slate-900 mt-0.5 whitespace-nowrap">
                                   {p.isExcluded ? (
                                     <span className="text-amber-500 inline-flex items-center gap-1 flex-wrap">
@@ -1448,8 +1448,8 @@ export default function App() {
                               </div>
 
                               <div className="text-right">
-                                <span className="text-[10px] text-slate-400 block uppercase font-mono font-medium">가산 행정지구</span>
-                                <span className={`px-2 py-0.5 rounded text-[11px] font-bold inline-block mt-1 ${
+                                <span className="text-[13px] text-slate-400 block uppercase font-mono font-medium">가산 행정지구</span>
+                                <span className={`px-2 py-0.5 rounded text-[14px] font-bold inline-block mt-1 ${
                                   p.district.includes('창원') ? 'bg-indigo-50 text-indigo-700 border border-indigo-100' :
                                   p.district.includes('마산') ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' :
                                   p.district.includes('진해') ? 'bg-amber-50 text-amber-700 border border-amber-100' :
@@ -1507,10 +1507,10 @@ export default function App() {
                                   <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
                                   {name}
                                   {info?.searchMethod === '수동' && (
-                                    <span className="text-[9px] bg-amber-50 text-amber-600 border border-amber-200 px-1 rounded">수동 지정</span>
+                                    <span className="text-[13px] bg-amber-50 text-amber-600 border border-amber-200 px-1 rounded">수동 지정</span>
                                   )}
                                   {info?.districtClassification === '조회실패' && !info?.roadAddress.includes("구제") && (
-                                    <span className="text-[9px] bg-red-50 text-red-600 border border-red-200 px-1 rounded">미탐색</span>
+                                    <span className="text-[13px] bg-red-50 text-red-600 border border-red-200 px-1 rounded">미탐색</span>
                                   )}
                                 </h4>
                                 
