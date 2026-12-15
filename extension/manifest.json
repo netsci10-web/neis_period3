@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "나이스 임용발령 가져오기 (실근무경력 분석기)",
+  "short_name": "나이스 가져오기",
+  "version": "1.0.0",
+  "description": "로그인된 나이스 조회 화면의 임용발령 기록을 파일 없이 실근무경력 분석기로 가져옵니다. 로그인이 안 되어 있으면 로그인을 기다렸다가 가져옵니다.",
+  "permissions": ["scripting", "tabs", "storage", "webNavigation"],
+  "host_permissions": [
+    "https://*.neis.go.kr/*",
+    "https://*.eduptl.kr/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_title": "현재 나이스 화면의 임용발령 기록을 분석기로 보내기"
+  },
+  "options_page": "options.html"
+}

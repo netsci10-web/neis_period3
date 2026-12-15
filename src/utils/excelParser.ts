@@ -10,15 +10,22 @@ export function parseNeisExcel(arrayBuffer: ArrayBuffer): RawAppointmentRecord[]
   const data = new Uint8Array(arrayBuffer);
   // cellDates를 쓰지 않고 엑셀 일련번호를 직접 변환 (브라우저 시간대에 따른 하루 밀림 방지)
   const workbook = XLSX.read(data, { type: 'array' });
-  
+
   const sheetName = workbook.SheetNames[0];
   const sheet = workbook.Sheets[sheetName];
-  
+
   // 2차원 배열 형태로 데이터를 파싱하여 유연하게 데이터 관측
   const rawRows = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1 });
-  
+  return parseNeisRows(rawRows);
+}
+
+/**
+ * 2차원 표(행 × 열) → 발령 기록
+ * - 엑셀 시트뿐 아니라, 크롬 확장 프로그램이 나이스 조회 화면의 표에서 읽어 온 문자열 표도 그대로 처리합니다.
+ */
+export function parseNeisRows(rawRows: unknown[][]): RawAppointmentRecord[] {
   if (!rawRows || rawRows.length === 0) {
-    throw new Error("엑셀 파일 내 유효한 행을 발견할 수 없습니다.");
+    throw new Error("표에서 유효한 행을 발견할 수 없습니다.");
   }
 
   let headerRowIdx = -1;
@@ -32,7 +39,7 @@ export function parseNeisExcel(arrayBuffer: ArrayBuffer): RawAppointmentRecord[]
   // 첫 30행 안에서 헤더 행 자동 판별
   // (기존: 열 번호를 행마다 초기화하지 않아, 제목 행의 '기간' 등이 실제 헤더 판별을 방해하던 오류 수정)
   for (let r = 0; r < Math.min(rawRows.length, 30); r++) {
-    const row = rawRows[r];
+    const row = rawRows[r] as unknown[];
     if (!row || !Array.isArray(row)) continue;
 
     let rSeq = -1, rDate = -1, rDateAlt = -1, rType = -1, rDetails = -1, rDetailsAlt = -1, rPos = -1, rBasis = -1;
@@ -106,7 +113,7 @@ export function parseNeisExcel(arrayBuffer: ArrayBuffer): RawAppointmentRecord[]
   };
 
   for (let r = headerRowIdx + 1; r < rawRows.length; r++) {
-    const row = rawRows[r];
+    const row = rawRows[r] as unknown[];
     if (!row || !Array.isArray(row)) continue;
     
     const rawDateCell = row[dateCol];
