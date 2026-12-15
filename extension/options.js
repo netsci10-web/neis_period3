@@ -9,7 +9,7 @@ function normalize(url) {
 }
 
 const builtIn = (host) => /(^|\.)neis\.go\.kr$/i.test(host) || /(^|\.)eduptl\.kr$/i.test(host) ||
-  host === 'localhost' || host === '127.0.0.1';
+  host === 'localhost' || host === '127.0.0.1' || host === 'netsci10-web.github.io';
 
 chrome.storage.sync.get(DEFAULTS).then((s) => {
   $('neisUrl').value = s.neisUrl;

@@ -32,6 +32,7 @@ function isNeisUrl(url, settings) {
 function isAnalyzerUrl(url, settings) {
   const host = hostOf(url);
   if (host === 'localhost' || host === '127.0.0.1') return true;
+  if (/^https:\/\/netsci10-web\.github\.io\/neis_period3\//.test(url)) return true; // 공식 배포 주소
   try { return new URL(url).origin === new URL(settings.analyzerUrl).origin; } catch { return false; }
 }
 
@@ -402,6 +403,7 @@ async function registerBridge() {
   try { origin = new URL(settings.analyzerUrl).origin; } catch { return; }
   const host = hostOf(origin);
   if (host === 'localhost' || host === '127.0.0.1') return; // manifest에 이미 등록됨
+  if (settings.analyzerUrl.startsWith('https://netsci10-web.github.io/neis_period3/')) return;
   const pattern = `${origin}/*`;
   if (!(await chrome.permissions.contains({ origins: [pattern] }))) return;
   await chrome.scripting.registerContentScripts([{

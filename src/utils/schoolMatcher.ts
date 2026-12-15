@@ -1,5 +1,44 @@
 import { RawAppointmentRecord, SchoolApiInfo } from '../types';
 import { classifyDistrictByAddress } from './careerCalc';
+import { filterLocal } from './localSchoolDb';
+
+/** GitHub Pages 같은 정적 배포에서는 /api 서버가 없으므로 브라우저에서 직접 조회 */
+const STATIC_BUILD = import.meta.env.VITE_STATIC_BUILD === 'true';
+
+async function searchViaServer(name: string, signal?: AbortSignal): Promise<any[] | null> {
+  if (STATIC_BUILD) return null;
+  try {
+    const res = await fetch(`/api/school-search?schoolName=${encodeURIComponent(name)}`, { signal });
+    if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return null;
+    return (await res.json()).row || [];
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e;
+    return null;
+  }
+}
+
+async function searchDirect(name: string, signal?: AbortSignal): Promise<any[]> {
+  const raw = name.trim().slice(0, 50);
+  const clean = raw.replace(/(초등학교|초교|초|학교)$/, '');
+  if (!clean) return [];
+  const local = filterLocal(clean);
+  try {
+    const params = new URLSearchParams({ Type: 'json', pIndex: '1', pSize: '100', SCHUL_NM: clean });
+    if (/(초등학교|초교|초)$/.test(raw)) params.set('SCHUL_KND_SC_NM', '초등학교');
+    const res = await fetch(`https://open.neis.go.kr/hub/schoolInfo?${params}`, { signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows: any[] = (await res.json())?.schoolInfo?.[1]?.row ?? [];
+    const combined = [...rows];
+    for (const l of local) {
+      const dup = combined.some(r => r.SCHUL_NM === l.SCHUL_NM && (r.ORG_RDNMA === l.ORG_RDNMA || r.JU_ORG_NM === l.JU_ORG_NM));
+      if (!dup) combined.push({ ...l, LCTN_SC_NM: '' });
+    }
+    return combined;
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e;
+    return local; // 나이스 Open API에 닿지 못하면 내장 백업 DB 사용
+  }
+}
 
 const REGION_HINTS = [
   '의령', '함안', '창원', '마산', '진해', '진주', '김해', '통영', '사천', '밀양',
@@ -47,9 +86,7 @@ export async function resolveSchool(
   signal?: AbortSignal,
 ): Promise<SchoolApiInfo> {
   try {
-    const res = await fetch(`/api/school-search?schoolName=${encodeURIComponent(name)}`, { signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const rows: any[] = (await res.json()).row || [];
+    const rows: any[] = (await searchViaServer(name, signal)) ?? (await searchDirect(name, signal));
     if (rows.length === 0) return failure(name, '정보 없음', '도로명주소가 등록되지 않았습니다.');
 
     const best = pickBestMatch(name, rows, records);
