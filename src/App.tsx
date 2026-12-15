@@ -24,7 +24,10 @@ import {
   Ban,
   Play,
   Check,
-  SlidersHorizontal
+  SlidersHorizontal,
+  LogIn,
+  DownloadCloud,
+  Puzzle
 } from 'lucide-react';
 
 import { RawAppointmentRecord, ProcessedPeriod, SchoolApiInfo } from './types';
@@ -45,7 +48,10 @@ const todayLocal = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-import { parseNeisExcel } from './utils/excelParser';
+import { parseNeisExcel, parseNeisRows } from './utils/excelParser';
+import { useNeisBridge, NeisImportResult } from './utils/neisBridge';
+
+const EXTENSION_GUIDE_URL = 'https://github.com/netsci10-web/neis_period3/tree/main/extension#readme';
 import { SAMPLE_CASES } from './utils/sampleData';
 
 const getDistrictColorClass = (dist: string) => {
@@ -365,6 +371,32 @@ export default function App() {
     });
   }, [analyticChain.processedPeriods, regionalSortOrder]);
 
+  // 나이스 직접 가져오기 (크롬 확장 프로그램 연동)
+  const [importedFromNeis, setImportedFromNeis] = useState(false);
+  const applyNeisImport = (result: NeisImportResult) => {
+    setError(null);
+    try {
+      const parsed = parseNeisRows(result.rows);
+      if (parsed.length === 0) {
+        setError("나이스 화면에서 가져온 표에서 발령 기록을 찾지 못했습니다. 임용발령(전체) 조회 결과가 화면에 보이는지 확인한 뒤 다시 시도해 주세요.");
+        return;
+      }
+      const t = new Date();
+      setStagedFile(null);
+      setStagedSampleIndex(null);
+      setStagedFileName(`[나이스 직접 가져오기] 발령 ${parsed.length}건 · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`);
+      setImportedFromNeis(true);
+      setSchoolApiMap({});
+      setRecords(parsed);
+      setCaseDescription(null);
+      setActiveTab('regional');
+      setIsAnalyzed(true); // 가져오면 바로 분석 결과 표시
+    } catch (err: any) {
+      setError(`나이스에서 가져온 표를 해석하지 못했습니다: ${err?.message || err}`);
+    }
+  };
+  const neis = useNeisBridge(applyNeisImport);
+
   // 4. 드롭 핸들러 구축 (Staging 처리)
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -385,6 +417,7 @@ export default function App() {
       const file = files[0];
       setStagedFile(file);
       setStagedSampleIndex(null);
+      setImportedFromNeis(false);
       setStagedFileName(file.name);
       setIsAnalyzed(false); // 분석 결과 제거 (새로운 파일 업로드 시)
     }
@@ -396,6 +429,7 @@ export default function App() {
       const file = e.target.files[0];
       setStagedFile(file);
       setStagedSampleIndex(null);
+      setImportedFromNeis(false);
       setStagedFileName(file.name);
       setIsAnalyzed(false); // 분석 결과 제거 (새로운 파일 업로드 시)
     }
@@ -406,6 +440,7 @@ export default function App() {
     setError(null);
     setStagedSampleIndex(index);
     setStagedFile(null);
+    setImportedFromNeis(false);
     const demo = SAMPLE_CASES[index];
     setStagedFileName(`[시뮬레이션 전용] ${demo.title}`);
     setIsAnalyzed(false); // 분석 버튼 누를 때까지 미분석 상태 유지
@@ -415,7 +450,11 @@ export default function App() {
   const handleAnalyze = async () => {
     setError(null);
     if (!stagedFile && stagedSampleIndex === null) {
-      setError("분석을 시작하기 위해 먼저 나이스 임용발령 엑셀 문서를 업로드하거나 시뮬레이션 샘플을 선택해 주세요.");
+      if (importedFromNeis && records.length > 0) {
+        setIsAnalyzed(true);
+        return;
+      }
+      setError("분석을 시작하려면 먼저 [나이스에서 가져오기]를 눌러 임용발령 기록을 가져오세요. (엑셀 파일로 불러올 수도 있습니다.)");
       return;
     }
 
@@ -498,6 +537,7 @@ export default function App() {
     setStagedFile(null);
     setStagedSampleIndex(null);
     setStagedFileName(null);
+    setImportedFromNeis(false);
     setIsAnalyzed(false);
     setSchoolApiMap({});
     setError(null);
@@ -518,7 +558,7 @@ export default function App() {
               초등학교 교사 실근무경력 분석기
               <span className="text-xs bg-slate-100 border border-slate-200 text-slate-500 px-2 py-0.5 rounded-full font-mono font-medium">NEIS v3.5-flash</span>
             </h1>
-            <p className="text-xs text-slate-500">나이스 임용발령 엑셀 기반 역산법 경력 산출 장치 (민법 제160조 관공서 계산준칙 완벽 대응)</p>
+            <p className="text-xs text-slate-500">나이스 임용발령 기반 역산법 경력 산출 장치 (민법 제160조 관공서 계산준칙 완벽 대응)</p>
           </div>
         </div>
 
@@ -552,63 +592,105 @@ export default function App() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-1.5">
               <Activity className="w-4 h-4 text-indigo-600 animate-pulse" />
-              <h2 className="text-sm font-bold text-slate-900 font-display">나이스(NEIS) 임용발령 파일 업로드</h2>
+              <h2 className="text-sm font-bold text-slate-900 font-display">나이스(NEIS) 임용발령 가져오기</h2>
             </div>
-            <p className="text-[10px] text-slate-400 font-medium font-sans">실근무 경력 역산 분석 전, Excel 문서를 스테이징하고 정렬 및 예외 처리 옵션을 활성화하십시오.</p>
+            <p className="text-[10px] text-slate-400 font-medium font-sans">로그인된 나이스 화면에서 임용발령 기록을 파일 없이 바로 가져옵니다. 로그인이 안 되어 있으면 로그인 후 이어서 가져옵니다.</p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5" id="hub_controls_grid">
-            {/* 좌측: 파일 스테이징 슬롯 (업로드용 드래그 박스 - 콤팩트 규격) */}
-            <div className="lg:col-span-4 flex flex-col" id="hub_staging_column">
-              <div 
+            {/* 좌측: 나이스 직접 가져오기 (크롬 확장 프로그램) + 엑셀 파일 보조 입력 */}
+            <div className="lg:col-span-4 flex flex-col gap-1" id="hub_staging_column">
+              <div
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                className={`border border-dashed rounded-xl p-1.5 flex items-center justify-center text-center transition-all min-h-[72px] cursor-pointer bg-slate-50/50 hover:bg-slate-50 hover:border-slate-400 ${
-                  isDragging ? 'border-indigo-500 bg-indigo-50/20' : 'border-slate-200'
+                className={`border rounded-xl p-1.5 flex flex-col gap-1 transition-all min-h-[72px] ${
+                  isDragging ? 'border-indigo-500 border-dashed bg-indigo-50/20' : 'border-slate-200 bg-slate-50/50'
                 }`}
-                onClick={() => document.getElementById('hub_file_input')?.click()}
                 id="hub_dropzone"
               >
-                <input 
-                  type="file" 
+                <input
+                  type="file"
                   id="hub_file_input"
-                  accept=".xls,.xlsx" 
-                  onChange={handleFileChange} 
-                  className="hidden" 
+                  accept=".xls,.xlsx"
+                  onChange={handleFileChange}
+                  className="hidden"
                 />
-                
-                {stagedFileName ? (
-                  <div className="flex flex-col items-center gap-0.5 animate-fadeIn">
-                    <div className="flex items-center gap-1">
-                      <div className="p-0.5 px-1.5 bg-emerald-50 border border-emerald-150 text-emerald-600 rounded text-[9px] font-bold flex items-center gap-0.5">
-                        <Check className="w-2.5 h-2.5" />
-                        <span>가동가능</span>
-                      </div>
-                      <span className="text-[10px] font-bold text-slate-800 break-all select-all font-mono">
-                        {stagedFileName}
-                      </span>
+
+                {neis.busy ? (
+                  <div className="flex items-start gap-2 p-1" id="neis_import_progress">
+                    <div className="p-1 bg-indigo-50 text-indigo-600 rounded-lg shrink-0">
+                      {neis.stage === 'login' ? <LogIn className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5 animate-spin" />}
                     </div>
-                    <span className="text-[9px] text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded-full font-semibold mt-0.5 flex items-center gap-0.5 animate-pulse">
-                      <Clock className="w-2.5 h-2.5" />
-                      우측의 [분석 실행] 버튼을 클릭하세요
-                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[10px] font-bold text-slate-800 leading-tight">
+                        {neis.stage === 'login' ? '나이스 로그인을 기다리는 중' : neis.stage === 'navigate' ? '임용발령 조회 화면을 기다리는 중' : '나이스에서 가져오는 중'}
+                      </p>
+                      <p className="text-[9px] text-slate-500 mt-0.5 leading-snug">{neis.message}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={neis.cancel}
+                      className="text-[9px] font-bold text-slate-500 hover:text-slate-800 border border-slate-200 bg-white rounded-md px-1.5 py-0.5 shrink-0"
+                    >
+                      취소
+                    </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 justify-center">
-                    <div className="p-1 px-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
-                      <FileUp className="w-3.5 h-3.5 shrink-0" />
-                    </div>
-                    <div className="text-left">
-                      <p className="text-[10px] font-bold text-slate-800 leading-tight">
-                        나이스 임용발령(전체).xls 파일 선택 (드래그 가능)
-                      </p>
-                      <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">
-                        개인 발령 문서는 시스템 외부 서버로 유출되지 않으니 안심하세요.
-                      </p>
-                    </div>
+                  <button
+                    type="button"
+                    onClick={neis.installed === false ? neis.recheck : neis.start}
+                    disabled={neis.installed === null}
+                    className="w-full flex items-center gap-2 p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white transition text-left"
+                    id="neis_import_btn"
+                  >
+                    <DownloadCloud className="w-4 h-4 shrink-0" />
+                    <span className="flex flex-col">
+                      <span className="text-[11px] font-bold leading-tight">나이스에서 가져오기</span>
+                      <span className="text-[8.5px] text-indigo-100 leading-tight mt-0.5">
+                        {neis.installed === false
+                          ? '확장 프로그램이 감지되지 않았습니다 · 눌러서 다시 확인'
+                          : '로그인되어 있으면 바로, 아니면 로그인 후 자동으로 가져옵니다'}
+                      </span>
+                    </span>
+                  </button>
+                )}
+
+                {neis.installed === false && !neis.busy && (
+                  <div className="flex items-start gap-1.5 p-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900" id="neis_extension_missing">
+                    <Puzzle className="w-3 h-3 shrink-0 mt-0.5" />
+                    <p className="text-[9px] leading-snug">
+                      크롬 확장 프로그램 「나이스 임용발령 가져오기」를 설치하면 파일 없이 바로 가져올 수 있습니다.{' '}
+                      <a href={EXTENSION_GUIDE_URL} target="_blank" rel="noreferrer" className="font-bold underline">설치 방법</a>
+                    </p>
                   </div>
                 )}
+
+                {!neis.busy && neis.message && (neis.stage === 'error' || neis.stage === 'done' || neis.stage === 'idle') && (
+                  <p className={`text-[9px] leading-snug px-1 ${neis.stage === 'error' ? 'text-red-600 font-semibold' : 'text-emerald-700'}`} id="neis_import_message">
+                    {neis.message}
+                  </p>
+                )}
+
+                {stagedFileName && (
+                  <div className="flex items-center gap-1 px-1">
+                    <div className="p-0.5 px-1.5 bg-emerald-50 border border-emerald-150 text-emerald-600 rounded text-[9px] font-bold flex items-center gap-0.5 shrink-0">
+                      <Check className="w-2.5 h-2.5" />
+                      <span>준비됨</span>
+                    </div>
+                    <span className="text-[9.5px] font-bold text-slate-800 break-all font-mono">{stagedFileName}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('hub_file_input')?.click()}
+                  className="flex items-center gap-1 px-1 text-[9px] text-slate-400 hover:text-indigo-600 transition self-start"
+                  id="hub_file_fallback_btn"
+                >
+                  <FileUp className="w-2.5 h-2.5" />
+                  확장 프로그램 없이: 내려받은 임용발령(전체).xls 파일로 불러오기 (끌어다 놓기 가능)
+                </button>
               </div>
             </div>
 
@@ -719,7 +801,7 @@ export default function App() {
             <div>
               <h3 className="text-lg font-bold text-slate-900 font-display">분석 대기 중 (결과값 및 상세 내역 미활성)</h3>
               <p className="text-sm text-slate-500 max-w-lg mt-2 mx-auto leading-relaxed">
-                상단의 업로드란에 나이스 임용 Excel 파일을 가져오거나 3가지 테스트 케이스 증명 중 하나를 선택한 뒤, 우측 상단의 <strong className="text-indigo-600">[나이스 경력 분석 실행]</strong> 버튼을 마우스로 클릭해 주세요. 민법 제160조 달력 계산과 경정 소급 연장법이 반영된 결과 데이터가 즉시 렌더링됩니다.
+                상단의 <strong className="text-indigo-600">[나이스에서 가져오기]</strong>를 누르면 로그인된 나이스 화면에서 임용발령 기록을 가져와 바로 분석합니다. 엑셀 파일로 불러온 경우에는 <strong className="text-indigo-600">[나이스 경력 분석 실행]</strong> 버튼을 눌러 주세요. 민법 제160조 달력 계산과 경정 소급 연장법이 반영된 결과 데이터가 즉시 렌더링됩니다.
               </p>
             </div>
             
@@ -1073,7 +1155,7 @@ export default function App() {
                     <div className="flex flex-col gap-8" id="regional_office_list">
                       {regionalGroupedPeriods.length === 0 ? (
                         <div className="p-12 text-center text-slate-400 text-xs bg-slate-50 border border-dashed border-slate-200 rounded-3xl">
-                          매칭된 관할 지역 정보가 없습니다. 상단에서 발령 엑셀 문서를 업로드해 주세요.
+                          매칭된 관할 지역 정보가 없습니다. 상단에서 나이스 임용발령 기록을 가져와 주세요.
                         </div>
                       ) : (
                         regionalGroupedPeriods.map((g, idx) => {
